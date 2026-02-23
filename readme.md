@@ -30,3 +30,9 @@ Stop guessing what Google wants. SEO Inspect is a full-stack SaaS application th
 - Tailwind CSS  
 - shadcn/ui (Core components)  
 - Aceternity UI (Animations and Hero effects)
+
+## Commands to run the app
+
+- Navigate to *backend* folder and run `uvicorn backend.main:app --reload` first
+- Then navigate to *frontend* folder and run `npm run dev`
+- Click on `http://localhost:3000` to access the website
