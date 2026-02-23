@@ -1,12 +1,12 @@
-from openai import OpenAI
+import os
+from sarvamai import SarvamAI
+from dotenv import load_dotenv
 
-client = OpenAI(
-    base_url="http://localhost:11434/v1",
-    api_key="ollama" 
-)
+load_dotenv()
+
+client = SarvamAI(api_subscription_key=os.getenv("SARVAM_API_KEY"))
 
 def generate_ai_insights(article_text: str, keyword: str, user_stats: dict, user_kw: dict, comp_words: int, similarity: float, missing_topics: list) -> str:
-    """Passes metrics to local Ollama (qwen3) for SEO advice."""
     
     prompt = f"""
     Analyze this article draft for the keyword: '{keyword}'.
@@ -25,34 +25,59 @@ def generate_ai_insights(article_text: str, keyword: str, user_stats: dict, user
     YOUR TASK:
     Provide exactly 4 highly specific, actionable bullet points to improve this article's SEO ranking. 
     Base your advice ONLY on the hard data and the text provided. 
-    Do not hallucinate external facts. Tell the user exactly where to inject missing topics or how to adjust their tone.
-    Do not include introductory or concluding remarks AT ALL. ONLY PROVIDE THE POINTS NOTHING ELSE.
-
-    Formatting rules:
-    - Do NOT use Markdown.
-    - Do NOT use **, *, _, #, or bullet symbols.
-    - Use only plain numbered lists and sentences.
+    Use only plain numbered lists and sentences. Do NOT use Markdown, asterisks, or dashes.
     """
 
     try:
-        response = client.chat.completions.create(
-            model="gemma3:1b", 
+        response = client.chat.completions(
             messages=[
-                {"role": "system", "content": "You are a highly technical SEO Editor. You provide blunt, data-backed optimization instructions."},
+                {"role": "system", "content": "You are a ruthless, highly technical SEO Editor."},
                 {"role": "user", "content": prompt}
             ],
-            temperature=0.3,
+            temperature=0.2,
+            top_p=1,
+            max_tokens=1000,
         )
+        
+        # Note: If Sarvam returns a dictionary instead of an object, this might need to be response['choices'][0]['message']['content']
         return response.choices[0].message.content.strip()
+        
     except Exception as e:
-        print(f"Ollama API Error: {e}")
-        return "AI Insights currently unavailable"
-
-# Testing purposes
-if __name__ == "__main__":
-    test_text = "I think laptops are good. Buying a cheap one saves money."
-    test_stats = {"word_count": 11, "readability_score": 85.0}
-    test_kw = {"keyword_density": 0.0, "in_intro": False}
+        print(f"Sarvam API Error (Insights): {e}")
+        return "AI Insights currently unavailable. Check your api key and connection"
     
-    insights = generate_ai_insights(test_text, "best budget laptops", test_stats, test_kw, 1500, 0.25, ["battery life", "ram", "ssd"])
-    print(insights)
+def generate_seo_titles(article_text: str, keyword: str) -> list:
+    
+    prompt = f"""
+    Based on the following article draft, generate 3 highly engaging, click-worthy SEO titles targeting the keyword: '{keyword}'.
+    
+    The titles should be under 60 characters if possible, and designed to maximize Click-Through Rate (CTR) on Google.
+    
+    ARTICLE:
+    "{article_text}"
+    
+    Output ONLY the 3 titles as a plain numbered list. Do not include any other text.
+    """
+
+    try:
+        response = client.chat.completions(
+            messages=[
+                {"role": "system", "content": "You are an expert SEO Copywriter."},
+                {"role": "user", "content": prompt}
+            ],
+            temperature=0.5,
+            top_p=1,
+            max_tokens=500,
+        )
+        
+        raw_titles = response.choices[0].message.content.strip()
+        
+        clean_titles = [line.strip() for line in raw_titles.split('\n') if line.strip()]
+        return clean_titles
+        
+    except Exception as e:
+        print(f"Sarvam API Error (Titles): {e}")
+        return ["AI Title Generation Unavailable"]
+
+
+

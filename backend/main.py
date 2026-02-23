@@ -1,10 +1,20 @@
 from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import backend.scraper as scraper
 import backend.nlp_engine as nlp_engine
 import backend.llm_call as llm_call  # type: ignore
 
 app = FastAPI(title="SEO Inspect")
+
+#CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"], 
+    allow_credentials=True,
+    allow_methods=["*"], 
+    allow_headers=["*"],
+)
 
 class AnalysisRequest(BaseModel):
     keyword: str
@@ -33,8 +43,12 @@ def analyze_content(request: AnalysisRequest):
     comp_details = []
     total_words, total_sim = 0, 0.0
     all_comp_kws = set()
+    success=0
     
     for url in urls:
+        if success >= 5:
+            break 
+            
         text = scraper.scrape_article(url)
         if not text:
             continue 
@@ -54,6 +68,7 @@ def analyze_content(request: AnalysisRequest):
             "reading_time_mins": c_stats["reading_time_mins"],
             "similarity_score": round(sim, 2)
         })
+        success+=1
         
     if not comp_details:
         raise HTTPException(status_code=500, detail="Failed to scrape competitors. Try another keyword.")
@@ -70,6 +85,16 @@ def analyze_content(request: AnalysisRequest):
     raw_llm_text = llm_call.generate_ai_insights(request.article_text, request.keyword, u_stats, u_kw, avg_words, avg_sim, missing_topics)
     
     llm_suggestions = [line.strip() for line in raw_llm_text.split('\n') if line.strip()]
+
+    seo_titles = llm_call.generate_seo_titles(request.article_text, request.keyword)
+
+    ai_flag= False
+    ai_reason=""
+
+    if avg_sim >= 0.65 and (u_stats["word_count"] < avg_words * 0.6 or len(missing_topics) >= 5):
+        ai_flag = True
+        ai_reason = "High semantic match but low word count and missing subtopics detected. This pattern suggests the draft might be an AI-generated overview rather than a deeply researched, human-written article."
+
     
     return {
         "status": "success",
@@ -80,8 +105,13 @@ def analyze_content(request: AnalysisRequest):
         },
         "missing_topics": missing_topics[:10],
         "competitor_details": comp_details,
+        "ai_warning": {                           
+            "is_flagged": ai_flag,
+            "reason": ai_reason
+        },
         "report": {
             "score": numerical_score,
-            "llm_suggestions": llm_suggestions
+            "llm_suggestions": llm_suggestions,
+            "seo_titles": seo_titles
         }
     }
